@@ -202,29 +202,47 @@
       textarea.focus();
     });
 
-    ('click', () => {
+    // Legacy fallback for contexts without the async Clipboard API
+    // (e.g. pages opened via file:// in some browsers).
+    function legacyCopy() {
       textarea.select();
-      textarea.setSelectionRange(0, 99999);
-
-      let success = false;
+      textarea.setSelectionRange(0, textarea.value.length);
       try {
-        success = document.execCommand('copy');
-      } catch (e) {}
+        return document.execCommand('copy');
+      } catch (e) {
+        return false;
+      } finally {
+        window.getSelection().removeAllRanges();
+      }
+    }
 
-      if (!success && navigator.clipboard) {
-        navigator.clipboard.writeText(textarea.value).catch(() => {});
-        success = true;
+    let resetTimer;
+    function showStatus(label, ok) {
+      clearTimeout(resetTimer);
+      copyBtn.textContent = label;
+      copyBtn.classList.toggle('copied', ok);
+      resetTimer = setTimeout(() => {
+        copyBtn.textContent = 'Copy';
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    }
+
+    copyBtn.addEventListener('click', async () => {
+      const text = textarea.value;
+      let success = false;
+
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          success = true;
+        } catch (e) {
+          success = legacyCopy();
+        }
+      } else {
+        success = legacyCopy();
       }
 
-      if (success) {
-        copyBtn.textContent = 'Copied!';
-        copyBtn.classList.add('copied');
-        setTimeout(() => {
-          copyBtn.textContent = 'Copy';
-          copyBtn.classList.remove('copied');
-          window.getSelection().removeAllRanges();
-        }, 2000);
-      }
+      showStatus(success ? 'Copied!' : 'Copy failed', success);
     });
   </script>
 </body>
